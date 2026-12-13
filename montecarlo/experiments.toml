@@ -1,0 +1,182 @@
+# experiments.toml - the whole Monte Carlo study, in one place.
+#
+# Every experiment changes ONE thing compared with the baseline (the paper's
+# setting) and runs every value with the same seeds, so the only difference
+# between two points is the parameter itself ("common random numbers").
+#
+# A value is either a number/string for `param`, or a table of several
+# fields, e.g. { fading = "rician", rician_K = 3, label = "Rician K=3" }.
+# `set` holds fields that apply to every value of that experiment.
+# Field names: see droo_mc/params.py (SystemParams for the system,
+# DROOParams for the learning: n_frames, K, delta, lr, hidden_scale, ...).
+#
+# Run everything:   python montecarlo/run.py        (or double-click run_all.bat)
+
+[run]
+seeds = 5               # seeds per point of every experiment (0, 1, 2, ...)
+baseline_seeds = 10     # seeds for the baseline
+n_frames = 10000        # time frames per run (DROO learns online)
+eval_frames = 2000      # the averages use the last frames only
+ref_frames = 300        # of those, frames where the optimum and the other
+                        # methods are also computed (evenly spaced)
+workers = 0             # parallel runs; 0 = number of CPU cores - 1
+
+[baseline]
+# The paper's setting: N = 10, one AP, devices at 2.5 ... 5.2 m, Rayleigh
+# fading, P = 3 W, mu = 0.7, K = 10, fixed. curve_every = compute the
+# optimum every that many frames to draw the convergence curve.
+curve_every = 10
+
+[[experiment]]
+name = "placement"
+title = "Device placement"
+param = "placement"
+values = [
+  { placement = "fixed", label = "fixed (paper)" },
+  { placement = "random", label = "random" },
+]
+
+[[experiment]]
+name = "cell_size"
+title = "Cell size (random placement)"
+xlabel = "Largest distance AP - device d_max (m)"
+param = "d_max"
+values = [3.5, 5.2, 7.0, 10.0]
+set = { placement = "random", d_min = 1.0 }
+
+[[experiment]]
+name = "channel_strength"
+title = "Channel strength"
+xlabel = "Extra gain on every link (dB)"
+param = "gain_db"
+values = [-10.0, -5.0, 0.0, 5.0, 10.0]
+
+[[experiment]]
+name = "path_loss"
+title = "Path loss exponent"
+xlabel = "Path loss exponent d_e"
+param = "d_e"
+values = [2.0, 2.4, 2.8, 3.2, 3.6]
+
+[[experiment]]
+name = "fading"
+title = "Fading type"
+param = "fading"
+values = [
+  { fading = "rayleigh", label = "Rayleigh (paper)" },
+  { fading = "rician", rician_K = 3.0, label = "Rician K=3" },
+  { fading = "rician", rician_K = 10.0, label = "Rician K=10" },
+  { fading = "none", label = "no fading" },
+]
+
+[[experiment]]
+name = "mobility"
+title = "Slowly changing channels (moving devices)"
+xlabel = "Correlation of the fading between frames rho"
+param = "rho"
+values = [0.0, 0.5, 0.9, 0.99, 0.999]
+
+[[experiment]]
+name = "n_devices"
+title = "Number of devices"
+xlabel = "Number of devices N"
+param = "N"
+values = [5, 10, 15, 20, 30]
+set = { n_frames = 20000, delta = 32 }   # bigger problems: more frames,
+                                         # adaptive K as in the paper's Fig. 14
+
+[[experiment]]
+name = "weights"
+title = "Device weights"
+param = "weights"
+values = [
+  { weights = "equal", label = "all 1" },
+  { weights = "alternate", w2 = 1.5, label = "1 / 1.5 (paper)" },
+  { weights = "alternate", w2 = 3.0, label = "1 / 3" },
+  { weights = "random", label = "random 0.5-2" },
+]
+
+[[experiment]]
+name = "ap_power"
+title = "AP transmit power"
+xlabel = "AP transmit power P (W)"
+param = "P"
+values = [1.0, 2.0, 3.0, 4.0, 5.0]
+
+[[experiment]]
+name = "harvesting"
+title = "Energy harvesting efficiency"
+xlabel = "Harvesting efficiency mu"
+param = "mu"
+values = [0.3, 0.51, 0.7, 0.9]
+
+[[experiment]]
+name = "bandwidth"
+title = "Bandwidth"
+xlabel = "Bandwidth B (MHz)"
+xscale = 1e-6
+param = "B"
+values = [0.5e6, 1e6, 2e6, 4e6]
+
+[[experiment]]
+name = "noise"
+title = "Noise power"
+xlabel = "Noise power N0 (W)"
+xlog = true
+param = "N0"
+values = [1e-11, 1e-10, 1e-9]
+
+[[experiment]]
+name = "task_size"
+title = "Bits per task"
+xlabel = "Task size L (kbit per frame)"
+xscale = 1e-3
+xlog = true
+param = "task_bits"
+values = [25e3, 50e3, 100e3, 200e3, 400e3, inf]
+
+[[experiment]]
+name = "server_cpu"
+title = "Edge server CPU speed"
+xlabel = "Server CPU speed f_s (GHz)"
+xscale = 1e-9
+xlog = true
+param = "server_hz"
+values = [0.05e9, 0.1e9, 0.2e9, 0.5e9, 1e9, inf]
+
+[[experiment]]
+name = "n_aps"
+title = "Number of access points"
+xlabel = "Number of APs"
+param = "n_aps"
+values = [1, 2, 3, 4]
+set = { placement = "random", d_min = 1.0, d_max = 8.0, ap_radius = 4.0 }
+
+[[experiment]]
+name = "n_aps_same_power"
+title = "Number of access points, same total power"
+xlabel = "Number of APs (total power 3 W shared)"
+param = "n_aps"
+values = [1, 2, 3, 4]
+set = { placement = "random", d_min = 1.0, d_max = 8.0, ap_radius = 4.0, split_power = true }
+
+[[experiment]]
+name = "dnn_size"
+title = "DROO network size (N = 30)"
+xlabel = "Hidden layers x (120, 80)"
+param = "hidden_scale"
+values = [0.5, 1.0, 2.0, 4.0]
+set = { N = 30, n_frames = 20000, delta = 32 }
+
+[[experiment]]
+name = "delta"
+title = "DROO adaptive-K interval (N = 30)"
+xlabel = "Update interval Delta"
+param = "delta"
+values = [
+  { delta = 8, label = "8" },
+  { delta = 32, label = "32" },
+  { delta = 128, label = "128" },
+  { delta = 0, label = "fixed K = N" },
+]
+set = { N = 30, n_frames = 20000 }

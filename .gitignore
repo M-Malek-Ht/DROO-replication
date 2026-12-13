@@ -16,3 +16,5 @@ figures/*_frames*
 # Quick-test output and per-job logs
 quicktest/
 results/logs/
+# Monte Carlo study: quick-test output
+montecarlo/quicktest/
