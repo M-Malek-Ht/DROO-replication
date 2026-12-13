@@ -15,11 +15,12 @@ New for several APs (M > 1):
   - target: one-hot, 1 at (i, m) if device i offloaded to AP m
   - decode: each device's offloading score is the sum of its AP scores
             (capped at 1), and its AP is the AP with the highest score. Order-preserving quantization (the authors'
-            knm) on these scores decides who offloads. Extra candidates
-            (ap_flips): starting from the first candidate, move the
-            offloading device whose two best APs are closest in score to its
-            second-best AP, then the next one, and so on. The two lists are
-            interleaved: OP1, OP2, flip1, OP3, flip2, ...
+            knm) on these scores decides who offloads. Extra candidates,
+            all built from the first candidate: (1) every offloading device
+            sent to its strongest-channel AP; (2) (ap_flips) the device
+            whose AP choice is least certain moved to each of its other
+            APs, then the next least certain device, and so on. The lists
+            are interleaved: OP1, extra1, OP2, extra2, OP3, ...
 With M = 1 the decode is exactly the authors' knm.
 """
 
@@ -133,26 +134,36 @@ class Agent:
         # even when offloading somewhere is clearly best)
         o = np.minimum(score.sum(axis=0), 1.0)
         op = [c * (best + 1) for c in self.dnn.knm(o, min(K, self.N))]
-        out = [op[0]]
-        flips = []
+        base = op[0]
+        extra = []
+        # the first candidate with every offloading device sent to the AP
+        # with its strongest channel (a simple physical prior)
+        strongest = h.argmax(axis=0) + 1
+        alt = np.where(base > 0, strongest, 0)
+        if not np.array_equal(alt, base):
+            extra.append(alt)
         if self.dp.ap_flips:
-            order = np.sort(score, axis=0)
-            margin = order[-1] - order[-2]               # top-1 minus top-2
-            second = np.argsort(score, axis=0)[-2]       # second-best AP
-            base = op[0]
+            # least certain AP choices first: move that device to each of its
+            # other APs, in order of the network's score
+            order = np.argsort(-score, axis=0)           # (M, N) best..worst
+            top = np.sort(score, axis=0)
+            margin = top[-1] - top[-2]
             for i in np.argsort(margin):
-                if base[i] > 0:
+                if base[i] == 0:
+                    continue
+                for r in range(1, self.M):
                     c = base.copy()
-                    c[i] = second[i] + 1
-                    flips.append(c)
+                    c[i] = order[r, i] + 1
+                    extra.append(c)
+        out = [op[0]]
         i, j = 1, 0
-        while len(out) < K and (i < len(op) or j < len(flips)):
-            if i < len(op):
+        while len(out) < K and (i < len(op) or j < len(extra)):
+            if j < len(extra):
+                out.append(extra[j])
+                j += 1
+            if len(out) < K and i < len(op):
                 out.append(op[i])
                 i += 1
-            if len(out) < K and j < len(flips):
-                out.append(flips[j])
-                j += 1
         return out
 
     def target(self, x):
