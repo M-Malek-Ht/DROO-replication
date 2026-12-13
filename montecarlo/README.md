@@ -141,8 +141,11 @@ The input is the channel gains divided by the average path loss (the
 authors multiply by 1e6, which only suits the default distances). With
 several APs, the network outputs one score per (device, AP). A device's
 offloading score is the sum of its AP scores, and order-preserving
-quantization runs on those scores. The extra candidates move the least
-certain devices to their second-best AP.
+quantization runs on those scores, each offloader going to its best-scored
+AP. Every other candidate is an extra one: the same decision with each
+offloader on its strongest AP, then the least certain devices moved to
+each of their other APs. Without these extras, DROO got stuck at 50-65 %
+of the optimum on some seeds with 4 APs.
 
 ### Things we found in the authors' setup
 
@@ -155,6 +158,42 @@ certain devices to their second-best AP.
   random positions.
 * **mu = 0.7** in the code and data, but 0.51 in the paper's text. The
   `harvesting` experiment includes both.
+
+## Results (full run: 400 runs, ~1 h 40 min on 4 cores)
+
+All numbers are in `results/summary.md`. The two overview graphs are
+`figures/overview_rate.png` (rate of every method in every experiment)
+and `figures/overview_droo.png` (DROO / optimum everywhere).
+
+* **Baseline** (paper setting, 10 seeds): DROO reaches **0.9992 ± 0.0006**
+  of the optimum at **2.0 ms per frame**, with a rate of 3.20 Mbit/s.
+* **DROO stays above 0.99 of the optimum** when we change device placement,
+  cell size, channel strength (-10 to +10 dB), path loss, fading type,
+  weights, AP power, mu, bandwidth and noise. These change the rate a lot
+  (0.25 to 22.6 Mbit/s) but not how well DROO does.
+* **Where DROO loses the most:**
+  * a slow edge server: f_s = 0.05 GHz gives 0.931, 0.1 GHz gives 0.955.
+    DROO has to learn that sending one more device to a busy server slows
+    the others down.
+  * mid-size tasks: L = 100 kbit gives 0.971 (200k: 0.983, 400k: 0.990).
+    At 25k and 50k every device computes locally, which DROO finds exactly.
+  * more devices: N = 20 gives 0.986 and N = 30 gives 0.980 (against CD).
+  * almost static channels: rho = 0.999 gives 0.987, and no fading at all
+    gives 0.993. Some seeds get stuck because the input barely changes.
+  * a short adaptive-K interval at N = 30: Delta = 8 gives 0.944, while a
+    fixed K = N gives 0.991 at 2.3x the CPU time. A bigger network helps
+    only a little (0.977 to 0.984).
+* **More APs** (each with 3 W): the rate goes 2.3, 8.3, 13.3, 15.1 Mbit/s
+  for 1 to 4 APs, and DROO stays at 0.998 to 0.992. With the same 3 W
+  shared between them: 2.3, 6.6, 9.2, 9.4 Mbit/s. Shorter links matter
+  more than extra power.
+
+**Reading the graphs.** Experiments with random placement (`cell_size`,
+`n_aps`) have large error bars on the rate, because each seed places the
+devices differently. The DROO / optimum ratio is the fair comparison
+there. In `mobility`, the rate goes up at rho = 0.999 only because the
+2,000 evaluation frames are strongly correlated, so they cover fewer
+independent channels; it is not a real gain.
 
 ## Files
 

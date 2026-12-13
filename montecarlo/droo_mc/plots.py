@@ -124,7 +124,7 @@ def experiment_table(out, e):
             continue
         row = {"label": _label(v, e), "seeds": len(runs),
                "ref_method": runs[0]["summary"]["ref_method"]}
-        for key in ("Q_droo", "Q_opt", "Q_edge", "Q_local", "norm_rate",
+        for key in ("Q_droo_ref", "Q_opt", "Q_edge", "Q_local", "norm_rate",
                     "norm_rate_p5", "offload_share", "a_mean", "K_mean",
                     "cpu_per_frame"):
             row[key] = stat(runs, key)[:2]
@@ -134,7 +134,7 @@ def experiment_table(out, e):
 
 def draw_rate(ax, rows, e, legend=True):
     x = np.arange(len(rows))
-    for name, key in (("Optimum", "Q_opt"), ("DROO", "Q_droo"),
+    for name, key in (("Optimum", "Q_opt"), ("DROO", "Q_droo_ref"),
                       ("Edge", "Q_edge"), ("Local", "Q_local")):
         m = np.array([r[key][0] for r in rows]) / 1e6
         s = np.array([r[key][1] for r in rows]) / 1e6
@@ -246,7 +246,8 @@ def plot_overview(tables, exps, fig_dir, kind):
 
 def write_summary(out, base_runs, tables, exps):
     lines = ["# Monte Carlo study: every number", "",
-             "Mean ± std over seeds. Rates in Mbit/s. `DROO/opt` = DROO's rate "
+             "Mean ± std over seeds. Rates in Mbit/s, all four methods on the same "
+             "evaluation frames (300 frames from the last 2,000). `DROO/opt` = DROO's rate "
              "divided by the optimum on the same frames (exhaustive search, or "
              "CD where the problem is too big). `offload` = share of devices "
              "offloading. `CPU` = DROO's CPU time per frame.", ""]
@@ -256,12 +257,12 @@ def write_summary(out, base_runs, tables, exps):
 
     if base_runs:
         lines += ["## Baseline (paper setting, %d seeds)" % len(base_runs), ""]
-        keys = ["Q_droo", "Q_opt", "Q_edge", "Q_local", "norm_rate", "cpu_per_frame"]
+        keys = ["Q_droo_ref", "Q_opt", "Q_edge", "Q_local", "norm_rate", "cpu_per_frame"]
         vals = {k: stat(base_runs, k)[:2] for k in keys}
         lines += ["| DROO | Optimum | Edge | Local | DROO/opt | CPU (ms/frame) |",
                   "|---|---|---|---|---|---|",
                   "| %s | %s | %s | %s | %s | %s |" % (
-                      f(vals["Q_droo"], 1e-6), f(vals["Q_opt"], 1e-6),
+                      f(vals["Q_droo_ref"], 1e-6), f(vals["Q_opt"], 1e-6),
                       f(vals["Q_edge"], 1e-6), f(vals["Q_local"], 1e-6),
                       f(vals["norm_rate"], 1, 4), f(vals["cpu_per_frame"], 1e3, 2)), ""]
     for e in exps:
@@ -274,7 +275,7 @@ def write_summary(out, base_runs, tables, exps):
                   "|---|---|---|---|---|---|---|---|---|---|"]
         for r in rows:
             lines.append("| %s | %d | %s | %s | %s | %s | %s | %s | %s | %s |" % (
-                r["label"], r["seeds"], f(r["Q_droo"], 1e-6), f(r["Q_opt"], 1e-6),
+                r["label"], r["seeds"], f(r["Q_droo_ref"], 1e-6), f(r["Q_opt"], 1e-6),
                 f(r["Q_edge"], 1e-6), f(r["Q_local"], 1e-6), f(r["norm_rate"], 1, 4),
                 f(r["offload_share"], 100, 0) + "%", f(r["cpu_per_frame"], 1e3, 2),
                 r["ref_method"]))
