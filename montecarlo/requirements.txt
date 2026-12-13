@@ -1,0 +1,9 @@
+# Extra packages for the Monte Carlo study (on top of ../requirements.txt).
+# Tested with Python 3.12/3.13 (needs 3.11+ for tomllib).
+numpy>=2.0
+scipy>=1.13
+matplotlib>=3.8
+torch>=2.2
+numba>=0.60      # recommended: compiles the general (P2) solver (~7x faster);
+                 # without it a slower numpy version is used automatically
+cvxpy>=1.5       # only for tests/test_solver.py
