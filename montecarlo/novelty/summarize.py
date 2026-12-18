@@ -20,7 +20,7 @@ from diagnose import SETTINGS, VARIANTS   # noqa: E402
 
 KEYS = ["norm_rate", "norm_rate_p5", "share_hit", "share_search",
         "share_ranking", "share_prior_ok", "mean_within_1pct", "mean_k_opt",
-        "mean_k_droo", "mean_candidates", "cpu_per_frame"]
+        "mean_k_droo", "mean_candidates", "cpu_per_frame", "share_beats_cd"]
 
 
 def load():
@@ -35,7 +35,7 @@ def load():
 
 
 def ms(runs, k):
-    x = np.array([r[k] for r in runs])
+    x = np.array([r.get(k, np.nan) for r in runs], dtype=float)
     return x.mean(), x.std()
 
 
@@ -71,10 +71,18 @@ def main():
     print("\n".join(lines))
 
     # ---- figure ------------------------------------------------------------
-    order = [s for s in SETTINGS if (s, "droo") in data]
+    order = [s for s in SETTINGS if (s, "droo") in data and not s.startswith("N30")]
     if not order:
         return
-    fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+    nice = {"fs_0.05GHz": "server\n0.05 GHz", "fs_0.1GHz": "server\n0.1 GHz",
+            "fs_0.2GHz": "server\n0.2 GHz", "L_100kbit": "task\n100 kbit",
+            "L_200kbit": "task\n200 kbit", "paper": "paper\n(no limits)"}
+    names = {"droo": "DROO (K = N)", "topk": "all top-k of scores",
+             "topk+prior": "+ top-k of weight x gain",
+             "droo+swap": "DROO + swap search",
+             "droo+swap10": "swap on 10% of frames (labels only)"}
+    labels = [nice.get(s, s) for s in order]
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4.6))
     xs = np.arange(len(order))
     hit = [ms(data[s, "droo"], "share_hit")[0] for s in order]
     sea = [ms(data[s, "droo"], "share_search")[0] for s in order]
@@ -83,9 +91,9 @@ def main():
     ax[0].bar(xs, sea, bottom=hit, color="#e3a33b", label="search miss")
     ax[0].bar(xs, ran, bottom=np.add(hit, sea), color="#c8553d",
               label="ranking miss")
-    ax[0].set_xticks(xs, order, rotation=20)
+    ax[0].set_xticks(xs, labels)
     ax[0].set_ylabel("share of evaluation frames")
-    ax[0].set_title("(a) Original DROO: what goes wrong")
+    ax[0].set_title("(a) DROO's misses: all ranking, no search misses")
     ax[0].legend(loc="lower left", fontsize=8)
     width = 0.8 / len(VARIANTS)
     colors = {"droo": "#4c72b0", "topk": "#8fb3d9", "topk+prior": "#2a9d55", "droo+swap": "#e07b39", "droo+swap10": "#f2b880"}
@@ -95,13 +103,13 @@ def main():
         e = [ms(data[s, v], "norm_rate")[1] if (s, v) in data else 0
              for s in order]
         ax[1].bar(xs + (j - 2) * width, m, width, yerr=e, capsize=2,
-                  color=colors[v], label=v)
+                  color=colors[v], label=names[v])
     ax[1].set_ylim(0.85, 1.005)
     ax[1].axhline(0.99, color="k", lw=0.6, ls=":")
-    ax[1].set_xticks(xs, order, rotation=20)
+    ax[1].set_xticks(xs, labels)
     ax[1].set_ylabel("rate / optimum")
-    ax[1].set_title("(b) Candidate generation variants")
-    ax[1].legend(fontsize=8, loc="lower right")
+    ax[1].set_title("(b) Rate relative to the optimum (mean, std over 5 seeds)")
+    ax[1].legend(fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=3, frameon=False)
     fig.tight_layout()
     (HERE / "figures").mkdir(exist_ok=True)
     fig.savefig(HERE / "figures" / "diagnosis.png", dpi=150)

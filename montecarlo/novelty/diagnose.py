@@ -49,7 +49,7 @@ sys.path.insert(0, str(HERE.parent))
 
 from droo_mc import solver                               # noqa: E402
 from droo_mc.agent import Agent                          # noqa: E402
-from droo_mc.baselines import all_actions                # noqa: E402
+from droo_mc.baselines import all_actions, coordinate_descent  # noqa: E402
 from droo_mc.channels import Channels, device_weights    # noqa: E402
 from droo_mc.params import DROOParams, SystemParams      # noqa: E402
 
@@ -60,6 +60,10 @@ SETTINGS = {
     "L_100kbit": dict(task_bits=100e3),
     "L_200kbit": dict(task_bits=200e3),
     "paper": dict(),
+    # N = 30: no exhaustive search; the reference is coordinate descent (CD)
+    "N30_fs_0.1GHz": dict(N=30, server_hz=0.1e9),
+    "N30_fs_0.3GHz": dict(N=30, server_hz=0.3e9),
+    "N30_paper": dict(N=30),
 }
 VARIANTS = ["droo", "topk", "topk+prior", "droo+swap", "droo+swap10"]
 
@@ -115,7 +119,7 @@ def run_one(setting, variant, seed, n_frames, eval_frames, ref_frames, tol):
     K = N
     ev = np.arange(n_frames - eval_frames, n_frames)
     ref = set(ev[np.linspace(0, len(ev) - 1, ref_frames).astype(int)].tolist())
-    A = all_actions(N, 1)
+    A = all_actions(N, 1) if N <= 10 else None
 
     rows = []
     Q = np.zeros(n_frames)
@@ -137,7 +141,14 @@ def run_one(setting, variant, seed, n_frames, eval_frames, ref_frames, tol):
         agent.learn_from(h, cands[b])
         Q[t] = out["Q"][b]
         n_cand.append(len(cands))
-        if t in ref:
+        if t in ref and A is None:
+            qcd = coordinate_descent(coef)[0]
+            rows.append(dict(t=int(t), ratio=float(Q[t] / max(qcd, Q[t])),
+                             kind="n/a", prior_ok=False, net_ok=False,
+                             n_within_1pct=0, k_opt=0,
+                             k_droo=int(cands[b].sum()), second_gap=0.0,
+                             beats_cd=bool(Q[t] > qcd * (1 + 1e-6))))
+        elif t in ref:
             Qa = solver.solve(coef, A)["Q"]
             qopt = max(Qa.max(), Q[t])
             near = Qa >= (1 - tol) * qopt
@@ -172,6 +183,7 @@ def run_one(setting, variant, seed, n_frames, eval_frames, ref_frames, tol):
         mean_k_opt=float(np.mean([x["k_opt"] for x in rows])),
         mean_k_droo=float(np.mean([x["k_droo"] for x in rows])),
         mean_candidates=float(np.mean(n_cand)),
+        share_beats_cd=float(np.mean([x.get("beats_cd", False) for x in rows])),
         cpu_per_frame=cpu,
         loss_end=float(np.mean(agent.dnn.cost_his[-50:])))
     return summary, rows
